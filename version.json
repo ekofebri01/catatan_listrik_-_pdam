@@ -1,17 +1,12 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
+  "versionCode": 3,
+  "versionName": "1.0.2",
   "releaseDate": "2026-12-19",
-  "apkUrl": "https://github.com/ekofebri01/catatan_listrik_-_pdam/releases/download/v1.0.1/ListrikPDAM-v1.0.1.apk",
+  "apkUrl": "https://github.com/ekofebri01/catatan_listrik_-_pdam/releases/download/v1.0.2/ListrikPDAM-v1.0.2.apk",
   "changelog": [
-    "ci: enhance keystore diagnostic and sanitization in release workflow",
-    "ci: enhance keystore validation and alias handling in release workflow",
-    "feat(ui): overhaul dark theme with glassmorphic style and add in-app update support",
-    "feat: enhance electricity tariff and billing logic",
-    "feat: add utility record tracking and estimations",
-    "refactor(ui): fix layout hierarchy in utility screens",
-    "feat: initialize Android project structure",
-    "Initial commit"
+    "Peningkatan workflow rilis otomatis GitHub Actions ke Node.js 24 (checkout, setup-java, setup-gradle v5, dan action-gh-release v3)",
+    "Penyelarasan otomatis alias keystore dengan fallback STORE_PASSWORD dan log diagnostik aman",
+    "Penambahan fallback penandatanganan APK menggunakan zipalign dan apksigner"
   ],
   "isMandatory": false
 }

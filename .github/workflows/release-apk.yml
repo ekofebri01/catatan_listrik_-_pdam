@@ -75,13 +75,21 @@ jobs:
             echo "app/google-services.json dipulihkan dari Secret."
           fi
 
-      - name: Dekode & selaraskan alias release keystore sementara
+      - name: Dekode, diagnostik & selaraskan keystore sementara
+        id: ks
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
         run: |
+          sanitize_log() {
+            local msg="$1"
+            [ -n "$STORE_PASSWORD" ] && msg="${msg//$STORE_PASSWORD/[REDACTED]}"
+            [ -n "$KEY_PASSWORD" ] && msg="${msg//$KEY_PASSWORD/[REDACTED]}"
+            printf '%s\n' "$msg"
+          }
+
           KS_PATH="${{ runner.temp }}/release-key.jks"
           echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_PATH"
           if [ ! -s "$KS_PATH" ]; then
@@ -89,28 +97,35 @@ jobs:
             exit 1
           fi
 
-          # Validasi pembacaan keystore sebelum menjalankan kompilasi Gradle (~3 menit)
+          # Validasi pembacaan keystore sebelum menjalankan kompilasi Gradle
           LIST_OUTPUT=$(keytool -list -v -keystore "$KS_PATH" -storepass:env STORE_PASSWORD 2>&1) || {
             echo "::error::Gagal membaca keystore. Periksa Secret KEYSTORE_BASE64 dan STORE_PASSWORD."
+            echo "Diagnostik keytool: $(sanitize_log "$LIST_OUTPUT")"
             exit 1
           }
 
-          if keytool -list -alias "upload" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
-            echo "Alias 'upload' sudah tersedia pada keystore."
-            exit 0
-          fi
+          KS_TYPE=$(echo "$LIST_OUTPUT" | awk -F': ' '/^Keystore type:/ {print $2; exit}')
+          KEY_COUNT=$(echo "$LIST_OUTPUT" | grep -c '^Entry type: PrivateKeyEntry' || true)
+          echo "Keystore type: ${KS_TYPE:-tidak diketahui}"
+          echo "Jumlah entri PrivateKeyEntry: ${KEY_COUNT}"
 
-          TARGET_ALIAS=""
-          if [ -n "$KEY_ALIAS_SECRET" ] && keytool -list -alias "$KEY_ALIAS_SECRET" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
+          if keytool -list -alias "upload" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
+            TARGET_ALIAS="upload"
+            echo "Alias 'upload' ditemukan pada keystore."
+          elif [ -n "$KEY_ALIAS_SECRET" ] && keytool -list -alias "$KEY_ALIAS_SECRET" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
             TARGET_ALIAS="$KEY_ALIAS_SECRET"
+            echo "Alias dari Secret KEY_ALIAS ditemukan pada keystore."
           elif keytool -list -alias "listrikpdam" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
             TARGET_ALIAS="listrikpdam"
+            echo "Alias 'listrikpdam' ditemukan pada keystore."
           else
-            # Ambil alias PrivateKeyEntry pertama yang tersedia di dalam keystore
             TARGET_ALIAS=$(echo "$LIST_OUTPUT" | awk '
               /^Alias name: / { alias = substr($0, 13) }
               /^Entry type: PrivateKeyEntry/ && alias != "" { print alias; exit }
             ')
+            if [ -n "$TARGET_ALIAS" ]; then
+              echo "Alias PrivateKeyEntry pertama berhasil dideteksi secara otomatis."
+            fi
           fi
 
           if [ -z "$TARGET_ALIAS" ]; then
@@ -118,37 +133,165 @@ jobs:
             exit 1
           fi
 
-          # Ubah alias hanya pada salinan sementara di runner.temp (private key & sertifikat tetap identik)
-          keytool -changealias \
-            -alias "$TARGET_ALIAS" \
-            -destalias "upload" \
-            -keystore "$KS_PATH" \
-            -storepass:env STORE_PASSWORD \
-            -keypass:env KEY_PASSWORD || {
-              echo "::error::Gagal menyelaraskan alias keystore sementara ke 'upload'. Periksa Secret KEY_PASSWORD dan format keystore (JKS/PKCS12)."
+          # Uji read-only kunci privat & tangani aturan PKCS12 (tidak mendukung keypass berbeda dari storepass)
+          USE_STORE_AS_KEYPASS="false"
+          if echo "$KS_TYPE" | grep -qi '^PKCS12'; then
+            USE_STORE_AS_KEYPASS="true"
+            echo "Format PKCS12 terdeteksi: menggunakan STORE_PASSWORD sebagai password kunci sesuai standar PKCS12."
+            export ALT_KEYPASS="$STORE_PASSWORD"
+            ERR_P12=$(keytool -certreq -alias "$TARGET_ALIAS" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD -keypass:env ALT_KEYPASS 2>&1 >/dev/null) || {
+              echo "::error::Gagal membuka kunci privat pada keystore PKCS12."
+              echo "Diagnostik keytool: $(sanitize_log "$ERR_P12")"
               exit 1
             }
+          else
+            ERR1=$(keytool -certreq -alias "$TARGET_ALIAS" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD 2>&1 >/dev/null) && {
+              echo "Uji unlock kunci privat berhasil menggunakan Secret KEY_PASSWORD."
+            } || {
+              echo "::warning::Secret KEY_PASSWORD belum berhasil membuka kunci privat. Alasan: $(sanitize_log "$ERR1")"
+              echo "Mencoba fallback menggunakan STORE_PASSWORD sebagai password kunci..."
+              export ALT_KEYPASS="$STORE_PASSWORD"
+              ERR2=$(keytool -certreq -alias "$TARGET_ALIAS" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD -keypass:env ALT_KEYPASS 2>&1 >/dev/null) && {
+                USE_STORE_AS_KEYPASS="true"
+                echo "Uji unlock kunci privat BERHASIL menggunakan STORE_PASSWORD."
+              } || {
+                echo "::error::Baik KEY_PASSWORD maupun STORE_PASSWORD gagal membuka kunci privat pada alias tersebut."
+                echo "Diagnostik keytool (KEY_PASSWORD): $(sanitize_log "$ERR1")"
+                echo "Diagnostik keytool (STORE_PASSWORD): $(sanitize_log "$ERR2")"
+                exit 1
+              }
+            }
+          fi
 
-          echo "Alias salinan keystore sementara berhasil diselaraskan ke 'upload'."
+          SIGN_MODE="gradle"
+          if [ "$TARGET_ALIAS" != "upload" ]; then
+            EFFECTIVE_KP="$KEY_PASSWORD"
+            if [ "$USE_STORE_AS_KEYPASS" = "true" ]; then
+              EFFECTIVE_KP="$STORE_PASSWORD"
+            fi
+            export EFFECTIVE_KP
+            CHANGE_ERR=$(keytool -changealias \
+              -alias "$TARGET_ALIAS" \
+              -destalias "upload" \
+              -keystore "$KS_PATH" \
+              -storepass:env STORE_PASSWORD \
+              -keypass:env EFFECTIVE_KP 2>&1) && {
+                echo "Alias salinan keystore sementara berhasil diselaraskan ke 'upload'."
+                TARGET_ALIAS="upload"
+              } || {
+                echo "::warning::keytool -changealias tidak berhasil ($(sanitize_log "$CHANGE_ERR"))."
+                if [ "$USE_STORE_AS_KEYPASS" = "false" ]; then
+                  export ALT_KEYPASS="$STORE_PASSWORD"
+                  CHANGE_ERR2=$(keytool -changealias \
+                    -alias "$TARGET_ALIAS" \
+                    -destalias "upload" \
+                    -keystore "$KS_PATH" \
+                    -storepass:env STORE_PASSWORD \
+                    -keypass:env ALT_KEYPASS 2>&1) && {
+                      echo "Alias salinan keystore sementara berhasil diselaraskan ke 'upload' memakai STORE_PASSWORD."
+                      USE_STORE_AS_KEYPASS="true"
+                      TARGET_ALIAS="upload"
+                    } || {
+                      echo "::warning::Retry keytool -changealias dengan STORE_PASSWORD gagal ($(sanitize_log "$CHANGE_ERR2")), beralih ke fallback zipalign + apksigner."
+                      SIGN_MODE="apksigner"
+                    }
+                else
+                  echo "Beralih ke fallback zipalign + apksigner."
+                  SIGN_MODE="apksigner"
+                fi
+              }
+          fi
 
-      - name: Build APK Release bertanda tangan
+          echo "TARGET_ALIAS=${TARGET_ALIAS}" >> "$GITHUB_OUTPUT"
+          echo "SIGN_MODE=${SIGN_MODE}" >> "$GITHUB_OUTPUT"
+          echo "USE_STORE_AS_KEYPASS=${USE_STORE_AS_KEYPASS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK Release (Jalur Gradle atau Fallback Unsigned)
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SIGN_MODE: ${{ steps.ks.outputs.SIGN_MODE }}
+          USE_STORE_AS_KEYPASS: ${{ steps.ks.outputs.USE_STORE_AS_KEYPASS }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon
-
-      - name: Siapkan nama file APK release
-        run: |
-          APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$APK_SRC" ]; then
-            echo "::error::APK release tidak ditemukan di $APK_SRC"
-            exit 1
+          if [ "$USE_STORE_AS_KEYPASS" = "true" ]; then
+            export KEY_PASSWORD="$STORE_PASSWORD"
           fi
-          cp "$APK_SRC" "${{ steps.meta.outputs.APK_NAME }}"
-          ls -lh "${{ steps.meta.outputs.APK_NAME }}"
+
+          if [ "$SIGN_MODE" = "apksigner" ]; then
+            echo "Menyiapkan build release unsigned sementara di runner untuk ditandatangani apksigner..."
+            cp app/build.gradle.kts "${{ runner.temp }}/build.gradle.kts.bak"
+            python3 -c '
+          import pathlib, re
+          p = pathlib.Path("app/build.gradle.kts")
+          text = p.read_text(encoding="utf-8")
+          text_new, n = re.subn(
+              r"(release\s*\{[^}]*?)signingConfig\s*=\s*signingConfigs\.getByName\(\"release\"\)",
+              r"\g<1>signingConfig = null",
+              text,
+              count=1,
+              flags=re.DOTALL,
+          )
+          if n != 1:
+              raise SystemExit("Gagal menonaktifkan signingConfig sementara untuk fallback apksigner.")
+          p.write_text(text_new, encoding="utf-8")
+          '
+            trap 'cp "${{ runner.temp }}/build.gradle.kts.bak" app/build.gradle.kts && rm -f "${{ runner.temp }}/build.gradle.kts.bak"' EXIT
+            ./gradlew :app:assembleRelease --no-daemon
+          else
+            ./gradlew :app:assembleRelease --no-daemon
+          fi
+
+      - name: Siapkan & verifikasi APK release bertanda tangan
+        env:
+          KS_PATH: ${{ runner.temp }}/release-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          TARGET_ALIAS: ${{ steps.ks.outputs.TARGET_ALIAS }}
+          SIGN_MODE: ${{ steps.ks.outputs.SIGN_MODE }}
+          USE_STORE_AS_KEYPASS: ${{ steps.ks.outputs.USE_STORE_AS_KEYPASS }}
+          APK_NAME: ${{ steps.meta.outputs.APK_NAME }}
+        run: |
+          if [ "$SIGN_MODE" = "apksigner" ]; then
+            UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+            if [ ! -f "$UNSIGNED_APK" ]; then
+              echo "::error::APK release unsigned tidak ditemukan di $UNSIGNED_APK"
+              exit 1
+            fi
+
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            BUILD_TOOLS_DIR=$(ls -d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+            if [ -z "$BUILD_TOOLS_DIR" ]; then
+              echo "::error::Android SDK build-tools tidak ditemukan di $SDK_ROOT"
+              exit 1
+            fi
+
+            export EFFECTIVE_KEY_PASS="$KEY_PASSWORD"
+            if [ "$USE_STORE_AS_KEYPASS" = "true" ]; then
+              export EFFECTIVE_KEY_PASS="$STORE_PASSWORD"
+            fi
+
+            ALIGNED_APK="${{ runner.temp }}/app-release-aligned.apk"
+            "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks "$KS_PATH" \
+              --ks-key-alias "$TARGET_ALIAS" \
+              --ks-pass env:STORE_PASSWORD \
+              --key-pass env:EFFECTIVE_KEY_PASS \
+              --out "$APK_NAME" \
+              "$ALIGNED_APK"
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$APK_NAME"
+            rm -f "$ALIGNED_APK"
+          else
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+            if [ ! -f "$APK_SRC" ]; then
+              echo "::error::APK release tidak ditemukan di $APK_SRC"
+              exit 1
+            fi
+            cp "$APK_SRC" "$APK_NAME"
+          fi
+          ls -lh "$APK_NAME"
 
       - name: Hapus keystore sementara
         if: always()

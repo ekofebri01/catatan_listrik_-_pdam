@@ -14,9 +14,10 @@ Buka **Settings** → **Secrets and variables** → **Actions** → **New reposi
 
 | Nama Secret | Wajib | Keterangan |
 | :--- | :---: | :--- |
-| `KEYSTORE_BASE64` | Ya | Isi file keystore `.jks` dalam format Base64 (satu baris). Keystore **wajib memiliki `keyAlias` = `upload`** sesuai `app/build.gradle.kts`. |
+| `KEYSTORE_BASE64` | Ya | Isi file keystore `.jks` dalam format Base64 (satu baris). |
 | `STORE_PASSWORD` | Ya | Password keystore `.jks`. |
-| `KEY_PASSWORD` | Ya | Password key alias `upload`. |
+| `KEY_PASSWORD` | Ya | Password key alias di dalam keystore. |
+| `KEY_ALIAS` | Tidak | Nama alias kunci bila berbeda dari `upload` atau `listrikpdam` (workflow juga otomatis mendeteksi alias `PrivateKeyEntry` pertama dan menyelaraskannya hanya pada salinan sementara di CI). |
 | `GOOGLE_SERVICES_JSON` | Tidak | Isi mentah file `google-services.json` jika file tersebut tidak di-commit ke GitHub tetapi sinkronisasi Firebase dibutuhkan di APK release. |
 
 > **Peringatan Keamanan:** Jangan pernah meng-commit file `.jks`, `.keystore`, atau password asli ke repositori publik.

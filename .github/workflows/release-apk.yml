@@ -75,15 +75,61 @@ jobs:
             echo "app/google-services.json dipulihkan dari Secret."
           fi
 
-      - name: Dekode release keystore sementara
+      - name: Dekode & selaraskan alias release keystore sementara
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
         run: |
-          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ runner.temp }}/release-key.jks"
-          if [ ! -s "${{ runner.temp }}/release-key.jks" ]; then
+          KS_PATH="${{ runner.temp }}/release-key.jks"
+          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KS_PATH"
+          if [ ! -s "$KS_PATH" ]; then
             echo "::error::File keystore hasil decode kosong. Periksa isi Secret KEYSTORE_BASE64."
             exit 1
           fi
+
+          # Validasi pembacaan keystore sebelum menjalankan kompilasi Gradle (~3 menit)
+          LIST_OUTPUT=$(keytool -list -v -keystore "$KS_PATH" -storepass:env STORE_PASSWORD 2>&1) || {
+            echo "::error::Gagal membaca keystore. Periksa Secret KEYSTORE_BASE64 dan STORE_PASSWORD."
+            exit 1
+          }
+
+          if keytool -list -alias "upload" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
+            echo "Alias 'upload' sudah tersedia pada keystore."
+            exit 0
+          fi
+
+          TARGET_ALIAS=""
+          if [ -n "$KEY_ALIAS_SECRET" ] && keytool -list -alias "$KEY_ALIAS_SECRET" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
+            TARGET_ALIAS="$KEY_ALIAS_SECRET"
+          elif keytool -list -alias "listrikpdam" -keystore "$KS_PATH" -storepass:env STORE_PASSWORD >/dev/null 2>&1; then
+            TARGET_ALIAS="listrikpdam"
+          else
+            # Ambil alias PrivateKeyEntry pertama yang tersedia di dalam keystore
+            TARGET_ALIAS=$(echo "$LIST_OUTPUT" | awk '
+              /^Alias name: / { alias = substr($0, 13) }
+              /^Entry type: PrivateKeyEntry/ && alias != "" { print alias; exit }
+            ')
+          fi
+
+          if [ -z "$TARGET_ALIAS" ]; then
+            echo "::error::Tidak ditemukan alias kunci (PrivateKeyEntry) di dalam keystore. Pastikan keystore valid atau tambahkan Secret KEY_ALIAS."
+            exit 1
+          fi
+
+          # Ubah alias hanya pada salinan sementara di runner.temp (private key & sertifikat tetap identik)
+          keytool -changealias \
+            -alias "$TARGET_ALIAS" \
+            -destalias "upload" \
+            -keystore "$KS_PATH" \
+            -storepass:env STORE_PASSWORD \
+            -keypass:env KEY_PASSWORD || {
+              echo "::error::Gagal menyelaraskan alias keystore sementara ke 'upload'. Periksa Secret KEY_PASSWORD dan format keystore (JKS/PKCS12)."
+              exit 1
+            }
+
+          echo "Alias salinan keystore sementara berhasil diselaraskan ke 'upload'."
 
       - name: Build APK Release bertanda tangan
         env:

@@ -1,7 +1,6 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -14,15 +13,15 @@ import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
     primary = ElectricGoldPrimary,
-    onPrimary = Color(0xFF1E1B00),
+    onPrimary = Color(0xFF1F1600),
     primaryContainer = ElectricGoldSubtle,
     onPrimaryContainer = ElectricGoldSecondary,
     secondary = WaterCyanSecondary,
-    onSecondary = Color(0xFF002244),
+    onSecondary = Color(0xFF031F30),
     secondaryContainer = WaterCyanSubtle,
     onSecondaryContainer = WaterCyanLight,
     tertiary = BentoVioletPrimary,
-    onTertiary = Color(0xFF24005A),
+    onTertiary = Color(0xFF1F004D),
     background = BentoDarkBg,
     onBackground = TextPrimaryDark,
     surface = BentoCardBg,
@@ -58,7 +57,7 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
@@ -68,8 +67,8 @@ fun MyApplicationTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                window.statusBarColor = colorScheme.background.toArgb()
-                window.navigationBarColor = colorScheme.background.toArgb()
+                window.statusBarColor = Color.Transparent.toArgb()
+                window.navigationBarColor = Color.Transparent.toArgb()
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !darkTheme
                 controller.isAppearanceLightNavigationBars = !darkTheme

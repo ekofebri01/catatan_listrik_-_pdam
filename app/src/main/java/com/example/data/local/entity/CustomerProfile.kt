@@ -3,6 +3,9 @@ package com.example.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Tabel profil lokasi / pelanggan (mendukung multi-meteran: Rumah, Kios, Kontrakan).
+ */
 @Entity(tableName = "customer_profiles")
 data class CustomerProfile(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

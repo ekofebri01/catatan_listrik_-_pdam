@@ -3,6 +3,10 @@ package com.example.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Konfigurasi tarif tunggal (id = 1) untuk perhitungan default listrik PLN,
+ * tarif bertingkat air PDAM (Blok 1, 2, 3), biaya tetap, serta opsi sinkronisasi otomatis.
+ */
 @Entity(tableName = "utility_config")
 data class UtilityConfig(
     @PrimaryKey val id: Int = 1,

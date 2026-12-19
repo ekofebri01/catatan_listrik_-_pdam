@@ -32,6 +32,9 @@ interface WaterDao {
     @Query("DELETE FROM water_records WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("SELECT * FROM water_records WHERE LOWER(customerName) = LOWER(:customerName) ORDER BY periodYear DESC, periodMonth DESC, readingDateEpochMillis DESC")
+    fun getRecordsByLocation(customerName: String): Flow<List<WaterRecord>>
+
     @Query("SELECT SUM(usageM3) FROM water_records WHERE periodYear = :year")
     fun getTotalUsageInYear(year: Int): Flow<Double?>
 

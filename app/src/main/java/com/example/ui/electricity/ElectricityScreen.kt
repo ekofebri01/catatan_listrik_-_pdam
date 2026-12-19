@@ -1,8 +1,8 @@
 package com.example.ui.electricity
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +28,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,24 +47,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.ElectricityRecord
-import com.example.ui.components.ExecutiveHeroMetricCard
+import com.example.ui.components.ExecutiveElectricCompactCard
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassInnerSurface
 import com.example.ui.components.LocationBadge
 import com.example.ui.components.LocationSelectorBar
 import com.example.ui.components.TokenDisplayCard
 import com.example.ui.theme.BentoBorder
-import com.example.ui.theme.BentoCardBg
-import com.example.ui.theme.BentoTileInner
+import com.example.ui.theme.BentoCardElevated
 import com.example.ui.theme.ElectricGoldBorder
 import com.example.ui.theme.ElectricGoldPrimary
-import com.example.ui.theme.ElectricGoldSecondary
 import com.example.ui.theme.ElectricGoldSubtle
+import com.example.ui.theme.GlassInnerFill
 import com.example.ui.theme.RoseAlert
-import com.example.ui.theme.RoseAlertBorder
-import com.example.ui.theme.RoseAlertSubtle
 import com.example.ui.theme.TextMutedDark
 import com.example.ui.theme.TextSecondaryDark
 import com.example.ui.viewmodel.UtilityUiState
@@ -89,68 +89,60 @@ fun ElectricityScreen(
             uiState.electricityRecords.filter {
                 val cal = java.util.Calendar.getInstance().apply { timeInMillis = it.dateEpochMillis }
                 val monthName = java.text.SimpleDateFormat("MMMM", java.util.Locale("id", "ID")).format(cal.time)
-                
+
                 it.customerName.contains(searchQuery, ignoreCase = true) ||
-                        it.meterNumber.contains(searchQuery, ignoreCase = true) ||
-                        it.tokenNumber.contains(searchQuery, ignoreCase = true) ||
-                        it.merchant.contains(searchQuery, ignoreCase = true) ||
-                        it.notes.contains(searchQuery, ignoreCase = true) ||
-                        monthName.contains(searchQuery, ignoreCase = true)
+                    it.meterNumber.contains(searchQuery, ignoreCase = true) ||
+                    it.tokenNumber.contains(searchQuery, ignoreCase = true) ||
+                    it.merchant.contains(searchQuery, ignoreCase = true) ||
+                    it.notes.contains(searchQuery, ignoreCase = true) ||
+                    monthName.contains(searchQuery, ignoreCase = true)
             }
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("electricity_record_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Hero Bento Metric Card
-            item {
-                ExecutiveHeroMetricCard(
-                    title = "Listrik PLN",
-                    primaryValue = UtilityViewModel.formatRupiah(uiState.totalElectricitySpentThisMonth),
-                    secondaryValue = UtilityViewModel.formatKwh(uiState.totalKwhThisMonth),
-                    primarySublabel = "Total Biaya",
-                    secondarySublabel = "Energi Masuk",
-                    icon = Icons.Default.ElectricBolt,
-                    isElectric = true,
-                    timeFilterLabel = if (uiState.selectedTimeFilter == com.example.ui.viewmodel.TimeFilter.THIS_MONTH) "Bulan Ini" else "Semua Waktu",
+            // Fixed Header Section: Combined Glass Hero + Location Selector + Search Bar
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ExecutiveElectricCompactCard(
+                    uiState = uiState,
                     onTimeFilterClick = { viewModel.toggleTimeFilter() },
-                    onActionClick = null,
                     modifier = Modifier.testTag("electricity_hero_metric_card")
                 )
-            }
 
-            // Estimation & Projection Bento Card
-            item {
-                ElectricityEstimationCard(uiState = uiState)
-            }
-
-            // Location Selector Pill Bar (Multi-Location Support)
-            item {
                 LocationSelectorBar(
                     profiles = uiState.profiles,
                     selectedLocation = uiState.selectedLocationFilter,
                     onSelectLocation = { viewModel.setLocationFilter(it) },
+                    isElectricTheme = true,
                     modifier = Modifier.testTag("electricity_location_selector_bar")
                 )
-            }
 
-            // Quick Search Bento Row
-            item {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Cari bulan, token, ID meter, catatan...", color = TextMutedDark, fontSize = 13.sp) },
+                    placeholder = {
+                        Text(
+                            text = "Cari bulan, token, ID meter, catatan...",
+                            color = TextMutedDark,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Cari",
-                            tint = TextMutedDark,
+                            tint = ElectricGoldPrimary.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -160,82 +152,93 @@ fun ElectricityScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = BentoCardBg,
-                        unfocusedContainerColor = BentoCardBg,
+                        focusedContainerColor = Color(0x8A0D1424),
+                        unfocusedContainerColor = GlassInnerFill,
                         focusedBorderColor = ElectricGoldBorder,
                         unfocusedBorderColor = BentoBorder,
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = ElectricGoldPrimary
                     )
                 )
             }
 
-            // Empty State
-            if (filteredRecords.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp)
-                            .testTag("electricity_empty_state_card")
-                            .border(1.dp, BentoBorder, RoundedCornerShape(24.dp)),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = BentoCardBg)
-                    ) {
-                        Column(
+            // Scrollable Payment History List (Only this section scrolls)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("electricity_record_list"),
+                contentPadding = PaddingValues(bottom = 92.dp, top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (filteredRecords.isEmpty()) {
+                    item {
+                        GlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(vertical = 12.dp)
+                                .testTag("electricity_empty_state_card"),
+                            cornerRadius = 24.dp,
+                            accentTint = ElectricGoldPrimary
                         ) {
-                            Box(
+                            Column(
                                 modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(ElectricGoldSubtle)
-                                    .border(1.dp, ElectricGoldBorder, CircleShape),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.ElectricBolt,
-                                    contentDescription = null,
-                                    tint = ElectricGoldPrimary,
-                                    modifier = Modifier.size(28.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(ElectricGoldSubtle)
+                                        .border(1.dp, ElectricGoldBorder, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ElectricBolt,
+                                        contentDescription = null,
+                                        tint = ElectricGoldPrimary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = if (searchQuery.isNotBlank()) "Tidak Ditemukan" else "Belum Ada Riwayat Token",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = if (searchQuery.isNotBlank()) {
+                                        "Coba kata kunci lain atau hapus pencarian."
+                                    } else {
+                                        "Klik 'Catat Token' untuk menambahkan histori pembelian listrik PLN."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMutedDark,
+                                    textAlign = TextAlign.Center
                                 )
                             }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = if (searchQuery.isNotBlank()) "Tidak Ditemukan" else "Belum Ada Riwayat Token",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (searchQuery.isNotBlank()) "Coba kata kunci lain atau hapus pencarian." else "Klik 'Catat Token' untuk menambahkan histori pembelian listrik PLN.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMutedDark,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
                         }
                     }
                 }
-            }
 
-            // Bento Records List
-            items(filteredRecords, key = { it.id }) { record ->
-                ElectricityRecordCard(
-                    record = record,
-                    onEdit = { editingRecord = record },
-                    onDelete = { deletingRecord = record }
-                )
+                items(filteredRecords, key = { it.id }) { record ->
+                    ElectricityRecordCard(
+                        record = record,
+                        onEdit = { editingRecord = record },
+                        onDelete = { deletingRecord = record }
+                    )
+                }
             }
         }
 
-        // Floating Action Button in Bento Accent
         FloatingActionButton(
             onClick = { showAddDialog = true },
             containerColor = ElectricGoldPrimary,
-            contentColor = Color(0xFF1E1B00),
+            contentColor = Color(0xFF1F1600),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -253,7 +256,6 @@ fun ElectricityScreen(
         }
     }
 
-    // Add Dialog
     if (showAddDialog) {
         AddEditElectricityDialog(
             initialRecord = null,
@@ -267,7 +269,6 @@ fun ElectricityScreen(
         )
     }
 
-    // Edit Dialog
     editingRecord?.let { record ->
         AddEditElectricityDialog(
             initialRecord = record,
@@ -284,13 +285,16 @@ fun ElectricityScreen(
         )
     }
 
-    // Delete Confirmation
     deletingRecord?.let { record ->
         AlertDialog(
             onDismissRequest = { deletingRecord = null },
-            title = { Text("Hapus Catatan Listrik?") },
+            containerColor = BentoCardElevated,
+            title = { Text("Hapus Catatan Listrik?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("Catatan pembelian token ${UtilityViewModel.formatRupiah(record.nominal)} (${record.kwhReceived} kWh) akan dihapus secara permanen.")
+                Text(
+                    "Catatan pembelian token ${UtilityViewModel.formatRupiah(record.nominal)} (${record.kwhReceived} kWh) akan dihapus secara permanen.",
+                    color = TextSecondaryDark
+                )
             },
             confirmButton = {
                 Button(
@@ -298,11 +302,11 @@ fun ElectricityScreen(
                         viewModel.deleteElectricity(record)
                         deletingRecord = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseAlert),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseAlert, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("confirm_delete_electricity_button")
                 ) {
-                    Text("Hapus")
+                    Text("Hapus", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -310,9 +314,11 @@ fun ElectricityScreen(
                     onClick = { deletingRecord = null },
                     modifier = Modifier.testTag("cancel_delete_electricity_button")
                 ) {
-                    Text("Batal")
+                    Text("Batal", color = TextSecondaryDark)
                 }
-            }
+            },
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.border(1.dp, BentoBorder, RoundedCornerShape(24.dp))
         )
     }
 }
@@ -324,22 +330,19 @@ fun ElectricityRecordCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, BentoBorder, RoundedCornerShape(24.dp))
             .testTag("electricity_card_${record.id}"),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = BentoCardBg)
+        cornerRadius = 22.dp
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            // Header Row: Nominal + Date & Status Pill
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = UtilityViewModel.formatRupiah(record.nominal),
                         style = MaterialTheme.typography.titleLarge.copy(
@@ -358,10 +361,10 @@ fun ElectricityRecordCard(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = ElectricGoldSubtle,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ElectricGoldBorder)
+                    border = BorderStroke(1.dp, ElectricGoldBorder)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -375,7 +378,8 @@ fun ElectricityRecordCard(
                             text = "${record.kwhReceived} kWh",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum"
                             ),
                             color = ElectricGoldPrimary
                         )
@@ -383,25 +387,21 @@ fun ElectricityRecordCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Token Number (if available)
             if (record.tokenNumber.isNotBlank()) {
                 TokenDisplayCard(tokenNumber = record.tokenNumber)
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Meter info & Merchant Bento Sub-box
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = BentoTileInner,
-                border = androidx.compose.foundation.BorderStroke(1.dp, BentoBorder),
-                modifier = Modifier.fillMaxWidth()
+            GlassInnerSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 14.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -417,48 +417,49 @@ fun ElectricityRecordCard(
                                     Text(
                                         text = "• ${record.merchant}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = TextMutedDark
+                                        color = TextMutedDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                         }
                         Text(
-                            text = "ID: ${if (record.meterNumber.isNotEmpty()) record.meterNumber else "-"} • ${record.tariffType}",
+                            text = "ID: ${record.meterNumber.ifEmpty { "-" }} • ${record.tariffType}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
-                                letterSpacing = 0.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                letterSpacing = 0.4.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
                             ),
-                            color = TextSecondaryDark
+                            color = TextSecondaryDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onEdit,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .testTag("edit_electricity_${record.id}")
+                            modifier = Modifier.testTag("edit_electricity_${record.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Edit",
                                 tint = TextSecondaryDark,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         IconButton(
                             onClick = onDelete,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .testTag("delete_electricity_${record.id}")
+                            modifier = Modifier.testTag("delete_electricity_${record.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Hapus",
                                 tint = RoseAlert,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -470,168 +471,12 @@ fun ElectricityRecordCard(
                 Text(
                     text = "Catatan: ${record.notes}",
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        fontStyle = FontStyle.Italic,
                         fontSize = 11.sp
                     ),
                     color = TextMutedDark
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun ElectricityEstimationCard(
-    uiState: UtilityUiState,
-    modifier: Modifier = Modifier
-) {
-    val dailyCost = if (uiState.estimatedDailyKwh > 0) uiState.estimatedMonthlyElectricityCost / 30.0 else 0.0
-    val tokenDays = Math.round(uiState.estimatedTokenDaysLeft)
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, ElectricGoldBorder, RoundedCornerShape(20.dp))
-            .testTag("electricity_estimation_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = BentoCardBg)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(ElectricGoldSubtle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ElectricBolt,
-                            contentDescription = null,
-                            tint = ElectricGoldPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Estimasi & Proyeksi Pemakaian",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ElectricGoldSubtle
-                ) {
-                    Text(
-                        text = if (uiState.isCalculatedFromHistory) "Data Histori" else "Estimasi Standar",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = ElectricGoldPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            // 3-Column Grid for Metrics
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Rata-rata Harian
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = BentoTileInner,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BentoBorder)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = "RATA2 HARIAN",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                            color = TextMutedDark
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = UtilityViewModel.formatKwh(uiState.estimatedDailyKwh),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                            color = ElectricGoldPrimary
-                        )
-                        Text(
-                            text = "${UtilityViewModel.formatRupiah(dailyCost)}/hr",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                            color = TextSecondaryDark
-                        )
-                    }
-                }
-
-                // Ketahanan Token
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = BentoTileInner,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BentoBorder)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = "DURASI TOKEN",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                            color = TextMutedDark
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "~ $tokenDays Hari",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                            color = ElectricGoldPrimary
-                        )
-                        Text(
-                            text = "per token",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                            color = TextSecondaryDark
-                        )
-                    }
-                }
-
-                // Proyeksi 1 Bulan
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = BentoTileInner,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BentoBorder)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = "PROYEKSI BULAN",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                            color = TextMutedDark
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = UtilityViewModel.formatKwh(uiState.estimatedMonthlyKwh),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                            color = ElectricGoldPrimary
-                        )
-                        Text(
-                            text = UtilityViewModel.formatRupiah(uiState.estimatedMonthlyElectricityCost),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                            color = TextSecondaryDark
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = if (uiState.isCalculatedFromHistory) "💡 Dihitung otomatis dari riwayat interval pembelian token Anda." else "💡 Estimasi awal berdasarkan rata-rata pemakaian standar rumah tangga (dihitung otomatis saat ada riwayat pembelian berikutnya).",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = TextMutedDark
-            )
         }
     }
 }

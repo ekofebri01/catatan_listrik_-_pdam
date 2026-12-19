@@ -29,6 +29,9 @@ interface ElectricityDao {
     @Query("DELETE FROM electricity_records WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("SELECT * FROM electricity_records WHERE LOWER(customerName) = LOWER(:customerName) ORDER BY dateEpochMillis DESC")
+    fun getRecordsByLocation(customerName: String): Flow<List<ElectricityRecord>>
+
     @Query("SELECT SUM(nominal) FROM electricity_records WHERE dateEpochMillis >= :startMillis AND dateEpochMillis <= :endMillis")
     fun getTotalSpentInPeriod(startMillis: Long, endMillis: Long): Flow<Double?>
 
